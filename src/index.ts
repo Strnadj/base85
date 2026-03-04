@@ -71,10 +71,10 @@
  * @module
  */
 
-import { decodeBase85 } from "./decode.ts";
+import { decodeBase85, decodeBase85ToBytes } from "./decode.ts";
 import { encodeBase85 } from "./encode.ts";
 export type * from "./encode.ts";
-export { encodeBase85, decodeBase85 };
+export { encodeBase85, decodeBase85, decodeBase85ToBytes };
 
 /**
  * Base85 encoder and decoder
@@ -82,6 +82,7 @@ export { encodeBase85, decodeBase85 };
 const base85 = {
   encode: encodeBase85,
   decode: decodeBase85,
+  decodeToBytes: decodeBase85ToBytes,
 };
 
 export default base85;

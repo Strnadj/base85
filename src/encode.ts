@@ -11,10 +11,15 @@ export type EncodeOptions = {
   wrap?: boolean;
 };
 
+const textEncoder = new TextEncoder();
+
 /**
- * Encodes a string to ASCII85
+ * Encodes a string or binary data to ASCII85
  *
- * @param input The string to encode
+ * Strings are encoded as UTF-8. Pass a `Uint8Array` (or a Node.js `Buffer`) to
+ * encode arbitrary binary data.
+ *
+ * @param input The string or bytes to encode
  * @param {Object} options Options for encoding
  * @param {boolean} [options.wrap=true] If true, the encoded string will be wrapped in `<~` and `~>`. default is `true`
  * @returns {string} The encoded string
@@ -29,42 +34,50 @@ export type EncodeOptions = {
  * // output: 87cURD]i,"Ebo80
  * ```
  */
-export function encodeBase85(input: string, { wrap = true }: EncodeOptions = {}): string {
-  if (!input) return wrap ? "<~~>" : "";
+export function encodeBase85(
+  input: string | Uint8Array,
+  { wrap = true }: EncodeOptions = {},
+): string {
+  const bytes = typeof input === "string" ? textEncoder.encode(input) : input;
 
-  const paddingLength = input.length % 4 || 4;
-  const paddingCharacters = "\x00\x00\x00\x00".slice(paddingLength);
-  input += paddingCharacters;
+  if (bytes.length === 0) return wrap ? "<~~>" : "";
 
-  const encodedArray = [];
+  // Pad the last group up to 4 bytes with zeros; those extra bytes are dropped again below
+  const padding = (4 - (bytes.length % 4)) % 4;
+  const padded = new Uint8Array(bytes.length + padding);
+  padded.set(bytes);
 
-  for (let index = 0; index < input.length; index += 4) {
-    let charCodeSum =
-      (input.charCodeAt(index) << 24) +
-      (input.charCodeAt(index + 1) << 16) +
-      (input.charCodeAt(index + 2) << 8) +
-      input.charCodeAt(index + 3);
+  const encodedArray: number[] = [];
 
-    if (charCodeSum !== 0) {
-      const encodedChars = [];
-      for (let j = 0; j < 5; j++) {
-        const encodedChar = charCodeSum % 85;
-        charCodeSum = (charCodeSum - encodedChar) / 85;
-        encodedChars.unshift(encodedChar + 33);
-      }
-      encodedArray.push(...encodedChars);
-    } else {
+  for (let index = 0; index < padded.length; index += 4) {
+    const isLastGroup = index + 4 >= padded.length;
+
+    // Multiply rather than shift: `byte << 24` overflows into the sign bit
+    let value =
+      padded[index] * 16777216 +
+      padded[index + 1] * 65536 +
+      padded[index + 2] * 256 +
+      padded[index + 3];
+
+    // "z" is shorthand for an all-zero group, but is not allowed for a padded final group
+    if (value === 0 && !(isLastGroup && padding > 0)) {
       encodedArray.push(122);
+      continue;
     }
-  }
 
-  // Remove padding from the end of the encoded array
-  if (paddingCharacters.length > 0) {
-    encodedArray.splice(-paddingCharacters.length);
+    const encodedChars = [0, 0, 0, 0, 0];
+    for (let j = 4; j >= 0; j--) {
+      encodedChars[j] = (value % 85) + 33;
+      value = Math.floor(value / 85);
+    }
+
+    // A padded final group emits one character less per padding byte
+    if (isLastGroup && padding > 0) encodedChars.length = 5 - padding;
+
+    encodedArray.push(...encodedChars);
   }
 
   const encodedString = charCodeArrayToString(encodedArray);
-  const output = wrap ? `<~${encodedString}~>` : encodedString;
 
-  return output;
+  return wrap ? `<~${encodedString}~>` : encodedString;
 }

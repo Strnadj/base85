@@ -2,9 +2,16 @@ import { expect, test } from "bun:test";
 import fs from "node:fs/promises";
 import base85 from "../src/index.ts";
 
-const [loremIpsumBase85, loremIpsum] = await Promise.all([
+const [loremIpsumBase85, loremIpsum, crazyBase85, crazy] = await Promise.all([
   fs.readFile("test/loremipsum.base85.txt", "utf8"),
   fs.readFile("test/loremipsum.raw.txt", "utf8"),
+  fs.readFile("test/crazy.base85.txt", "utf8"),
+  fs.readFile("test/crazy.json", "utf8"),
+]);
+
+const [pdfDocument, pngImage] = await Promise.all([
+  fs.readFile("test/fixtures/document.pdf"),
+  fs.readFile("test/fixtures/image.png"),
 ]);
 
 const testlist = [
@@ -73,4 +80,36 @@ test("decode unwrapped", () => {
     const decoded = base85.decode(test[1]);
     expect(decoded).toBe(test[0]);
   });
+});
+
+test("encode crazy", () => {
+  const encoded = base85.encode(JSON.stringify(crazy));
+  expect(encoded.length).toBe(crazyBase85.length);
+  expect(encoded).toBe(crazyBase85);
+});
+
+test("decode crazy", () => {
+  const decoded = base85.decode(crazyBase85);
+  expect(decoded.length).toBe(JSON.stringify(crazy).length);
+  expect(decoded).toBe(JSON.stringify(crazy));
+});
+
+test("encode and decode crazy", () => {
+  const encoded = base85.encode(JSON.stringify(crazy));
+  const decoded = base85.decode(encoded);
+  expect(decoded).toBe(JSON.stringify(crazy));
+});
+
+test("encode and decode application/pdf document", () => {
+  const encoded = base85.encode(pdfDocument);
+  const decoded = Buffer.from(base85.decodeToBytes(encoded));
+  expect(decoded.length).toBe(pdfDocument.length);
+  expect(decoded).toEqual(pdfDocument);
+});
+
+test("encode and decode image.png", () => {
+  const encoded = base85.encode(pngImage);
+  const decoded = Buffer.from(base85.decodeToBytes(encoded));
+  expect(decoded.length).toBe(pngImage.length);
+  expect(decoded).toEqual(pngImage);
 });
